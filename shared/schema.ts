@@ -92,3 +92,113 @@ export type KPITrend = z.infer<typeof kpiTrendSchema>;
 // Time period filter
 export const timePeriodSchema = z.enum(['today', 'week', 'month', 'quarter', 'year']);
 export type TimePeriod = z.infer<typeof timePeriodSchema>;
+
+// Contact Schema
+export const contactSchema = z.object({
+  id: z.string(),
+  name: z.string().optional(),
+  email: z.string().optional(),
+  phone: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  source: z.string().optional(),
+  status: z.enum(['active', 'inactive', 'unsubscribed']).optional(),
+  dateAdded: z.string(),
+  dateUpdated: z.string().optional(),
+  customFields: z.record(z.any()).optional(),
+});
+
+export const contactStatsSchema = z.object({
+  totalContacts: z.number(),
+  newContactsToday: z.number(),
+  newContactsThisWeek: z.number(),
+  newContactsThisMonth: z.number(),
+  contactsBySource: z.array(z.object({
+    source: z.string(),
+    count: z.number(),
+  })),
+  contactsByStatus: z.array(z.object({
+    status: z.string(),
+    count: z.number(),
+  })),
+  contactsByTag: z.array(z.object({
+    tag: z.string(),
+    count: z.number(),
+  })),
+  contactGrowth: z.array(trendDataPointSchema),
+});
+
+// Appointment/Booking Schema
+export const appointmentSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  contactId: z.string().optional(),
+  contactName: z.string().optional(),
+  startTime: z.string(),
+  endTime: z.string(),
+  status: z.string(), // scheduled, completed, cancelled, no-show
+  assignedTo: z.string().optional(),
+  notes: z.string().optional(),
+});
+
+export const appointmentStatsSchema = z.object({
+  totalAppointments: z.number(),
+  upcomingAppointments: z.number(),
+  completedAppointments: z.number(),
+  cancelledAppointments: z.number(),
+  noShows: z.number(),
+  conversionRate: z.number(),
+  appointmentsByDay: z.array(z.object({
+    date: z.string(),
+    count: z.number(),
+  })),
+});
+
+// Campaign Schema
+export const campaignSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: z.string(), // active, inactive, completed
+  leadsGenerated: z.number().optional(),
+  conversionRate: z.number().optional(),
+  createdAt: z.string(),
+  updatedAt: z.string().optional(),
+});
+
+export const campaignStatsSchema = z.object({
+  totalCampaigns: z.number(),
+  activeCampaigns: z.number(),
+  totalLeadsGenerated: z.number(),
+  avgConversionRate: z.number(),
+  campaigns: z.array(campaignSchema),
+});
+
+// Task Schema
+export const taskSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  description: z.string().optional(),
+  status: z.string(), // pending, completed
+  assignedTo: z.string().optional(),
+  dueDate: z.string().optional(),
+  createdAt: z.string(),
+  completedAt: z.string().optional(),
+});
+
+export const taskStatsSchema = z.object({
+  totalTasks: z.number(),
+  completedTasks: z.number(),
+  pendingTasks: z.number(),
+  overdueTasks: z.number(),
+  completionRate: z.number(),
+  recentTasks: z.array(taskSchema),
+});
+
+// Export types
+export type Contact = z.infer<typeof contactSchema>;
+export type ContactStats = z.infer<typeof contactStatsSchema>;
+export type Appointment = z.infer<typeof appointmentSchema>;
+export type AppointmentStats = z.infer<typeof appointmentStatsSchema>;
+export type Campaign = z.infer<typeof campaignSchema>;
+export type CampaignStats = z.infer<typeof campaignStatsSchema>;
+export type Task = z.infer<typeof taskSchema>;
+export type TaskStats = z.infer<typeof taskStatsSchema>;

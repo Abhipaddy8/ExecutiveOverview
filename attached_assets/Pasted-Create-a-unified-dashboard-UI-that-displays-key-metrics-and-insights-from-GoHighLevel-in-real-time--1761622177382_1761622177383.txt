@@ -1,0 +1,180 @@
+Create a unified dashboard UI that displays key metrics and insights from GoHighLevel in real time, using its API. The dashboard should aggregate and visualize data across contacts, deals, bookings, and pipelines.
+
+📊 Data to Collect (with API references)
+1. Contacts
+
+Endpoint: /contacts/
+
+Data fields:
+
+Total contacts
+
+Contacts created (daily, weekly, monthly view)
+
+Tags (to segment types of contacts)
+
+Source (manual, form, campaign, import, etc.)
+
+Contact status (active, inactive, unsubscribed)
+
+Display:
+
+Line chart showing contact growth over time
+
+Pie chart for sources
+
+KPI box for total contacts
+
+2. Bookings / Appointments
+
+Endpoint: /appointments/
+
+Data fields:
+
+Total appointments created
+
+Upcoming appointments
+
+No-shows / cancellations
+
+Conversion rate (completed / created)
+
+Staff assigned
+
+Display:
+
+Calendar view or timeline view
+
+KPI cards (Total, Upcoming, No-Shows)
+
+Bar chart for daily appointment counts
+
+3. Opportunities / Deals
+
+Endpoint: /opportunities/
+
+Data fields:
+
+Pipeline name
+
+Stage name
+
+Deal count per stage
+
+Total deal value (sum of value field)
+
+Deals won, lost, and open
+
+Average time in pipeline
+
+Display:
+
+Funnel chart (Leads → Contacted → Qualified → Won)
+
+KPI cards for total value, won, lost
+
+Table of open deals with stage and value
+
+4. Pipeline / Sales Funnel Summary
+
+Endpoint: /pipelines/
+
+Data fields:
+
+List of all pipelines
+
+Number of opportunities in each
+
+Total pipeline value
+
+Display:
+
+Select dropdown for pipeline
+
+Visual representation of each stage in a funnel chart
+
+5. Campaigns / Marketing
+
+Endpoint: /campaigns/ or /funnels/
+
+Data fields:
+
+Campaign name
+
+Leads generated
+
+Conversion rate
+
+Active vs inactive campaigns
+
+Display:
+
+Table + status indicator
+
+Graph showing campaign performance
+
+6. Notes / Tasks (optional)
+
+Endpoint: /tasks/
+
+Data fields:
+
+Tasks created
+
+Completed / pending
+
+Assigned to
+
+Display:
+
+To-do list widget
+
+KPI for completion rate
+
+🧩 Dashboard Layout
+
+Top Bar (Global KPIs):
+
+Total Contacts
+
+Total Appointments
+
+Total Deals
+
+Total Pipeline Value
+
+Conversion Rate
+
+Section 1: Contacts Overview
+
+Line chart (Contacts over time)
+
+Pie chart (Contact sources)
+
+Section 2: Appointments
+
+KPI cards
+
+Timeline of upcoming appointments
+
+Bar chart (Daily appointment activity)
+
+Section 3: Deals / Opportunities
+
+Funnel visualization
+
+Deal table with filters
+
+“Deal Velocity” widget (avg time to close)
+
+Section 4: Pipelines
+
+Dropdown for pipeline selection
+
+Display stage-wise breakdown
+
+Section 5: Campaigns
+
+Table of campaigns with key metrics
+
+Trend graph for performance
