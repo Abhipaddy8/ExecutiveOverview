@@ -87,6 +87,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Contacts endpoint
+  app.get("/api/dashboard/contacts", checkGHLConfig, async (req, res) => {
+    try {
+      const period = (req.query.period as TimePeriod) || "month";
+      const contactStats = await ghlService.getContactStats(period);
+      res.json(contactStats);
+    } catch (error: any) {
+      console.error("Error fetching contact stats:", error);
+      res.status(500).json({
+        error: "Failed to fetch contact stats",
+        message: error.message,
+      });
+    }
+  });
+
+  // Appointments endpoint
+  app.get("/api/dashboard/appointments", checkGHLConfig, async (req, res) => {
+    try {
+      const period = (req.query.period as TimePeriod) || "month";
+      const appointmentStats = await ghlService.getAppointmentStats(period);
+      res.json(appointmentStats);
+    } catch (error: any) {
+      console.error("Error fetching appointment stats:", error);
+      res.status(500).json({
+        error: "Failed to fetch appointment stats",
+        message: error.message,
+      });
+    }
+  });
+
+  // Campaigns endpoint
+  app.get("/api/dashboard/campaigns", checkGHLConfig, async (req, res) => {
+    try {
+      const period = (req.query.period as TimePeriod) || "month";
+      const campaignStats = await ghlService.getCampaignStats(period);
+      res.json(campaignStats);
+    } catch (error: any) {
+      console.error("Error fetching campaign stats:", error);
+      res.status(500).json({
+        error: "Failed to fetch campaign stats",
+        message: error.message,
+      });
+    }
+  });
+
+  // Tasks endpoint
+  app.get("/api/dashboard/tasks", checkGHLConfig, async (req, res) => {
+    try {
+      const period = (req.query.period as TimePeriod) || "month";
+      const taskStats = await ghlService.getTaskStats(period);
+      res.json(taskStats);
+    } catch (error: any) {
+      console.error("Error fetching task stats:", error);
+      res.status(500).json({
+        error: "Failed to fetch task stats",
+        message: error.message,
+      });
+    }
+  });
+
   // Health check endpoint for GHL connection
   app.get("/api/health/ghl", async (req, res) => {
     try {
