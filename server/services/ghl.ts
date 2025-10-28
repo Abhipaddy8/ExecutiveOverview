@@ -28,21 +28,23 @@ export class GoHighLevelService {
       return;
     }
 
-    const apiKey = process.env.GHL_API_KEY;
+    const pitKey = process.env.GHL_API_KEY; // This is actually the PIT key
     const locationId = process.env.GHL_LOCATION_ID;
 
-    if (!apiKey || !locationId) {
-      this.initError = "GHL_API_KEY and GHL_LOCATION_ID environment variables must be set";
+    if (!pitKey || !locationId) {
+      this.initError = "GHL_API_KEY (PIT key) and GHL_LOCATION_ID environment variables must be set";
       this.initialized = true;
       throw new Error(this.initError);
     }
 
     try {
       this.locationId = locationId;
+      // Use v2 API endpoint for PIT key authentication
       this.api = axios.create({
-        baseURL: "https://rest.gohighlevel.com/v1",
+        baseURL: "https://services.leadconnectorhq.com",
         headers: {
-          Authorization: `Bearer ${apiKey}`,
+          Authorization: `Bearer ${pitKey}`,
+          "Version": "2021-07-28", // Required for v2 API
           "Content-Type": "application/json",
         },
         timeout: 30000,
@@ -92,7 +94,8 @@ export class GoHighLevelService {
         throw new Error("GoHighLevel service not properly initialized");
       }
 
-      const response = await this.api.get(`/pipelines/`, {
+      // v2 API endpoint for pipelines
+      const response = await this.api.get(`/opportunities/pipelines`, {
         params: { locationId: this.locationId },
       });
 
@@ -123,29 +126,26 @@ export class GoHighLevelService {
         throw new Error("GoHighLevel service not properly initialized");
       }
 
-      const params: any = {
+      // v2 API uses POST for search endpoint
+      const searchBody: any = {
         location_id: this.locationId,
       };
 
       if (pipelineId) {
-        params.pipelineId = pipelineId;
+        searchBody.pipelineId = pipelineId;
       }
 
-      const response = await this.api.get(`/opportunities/`, { params });
+      // Add date range filter if period is specified
+      if (period) {
+        const { startDate } = this.getDateRange(period);
+        searchBody.startDate = startDate.toISOString();
+      }
+
+      const response = await this.api.post(`/opportunities/search`, searchBody);
 
       const opportunities = response.data.opportunities || [];
 
-      // Filter by date if period is specified
-      let filtered = opportunities;
-      if (period) {
-        const { startDate } = this.getDateRange(period);
-        filtered = opportunities.filter((opp: any) => {
-          const createdAt = new Date(opp.createdAt);
-          return createdAt >= startDate;
-        });
-      }
-
-      return filtered.map((opp: any) => ({
+      return opportunities.map((opp: any) => ({
         id: opp.id,
         name: opp.name || "Untitled Opportunity",
         pipelineId: opp.pipelineId,
