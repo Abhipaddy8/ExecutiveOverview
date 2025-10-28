@@ -8,6 +8,14 @@ import type {
   KPITrend,
   TrendDataPoint,
   TimePeriod,
+  Contact,
+  ContactStats,
+  Appointment,
+  AppointmentStats,
+  Campaign,
+  CampaignStats,
+  Task,
+  TaskStats,
 } from "@shared/schema";
 
 export class GoHighLevelService {
@@ -358,6 +366,191 @@ export class GoHighLevelService {
       changePercent,
       trend,
     };
+  }
+
+  // ==================== CONTACTS METHODS ====================
+  
+  async getContacts(period?: TimePeriod): Promise<Contact[]> {
+    try {
+      this.ensureInitialized();
+      
+      if (!this.api || !this.locationId) {
+        throw new Error("GoHighLevel service not properly initialized");
+      }
+
+      // v2 API endpoint for contacts search with pagination
+      const allContacts: any[] = [];
+      let currentPage = 1;
+      const limit = 100; // Max items per page
+      let hasMore = true;
+
+      while (hasMore) {
+        const response = await this.api.post(`/contacts/search`, {
+          locationId: this.locationId,
+          limit,
+          skip: (currentPage - 1) * limit,
+        });
+
+        const contacts = response.data.contacts || [];
+        allContacts.push(...contacts);
+
+        // Check if there are more pages
+        const total = response.data.meta?.total || response.data.total || contacts.length;
+        hasMore = allContacts.length < total && contacts.length === limit;
+        currentPage++;
+
+        // Safety limit to prevent infinite loops
+        if (currentPage > 100) {
+          console.warn("Reached maximum page limit (100) for contacts fetch");
+          break;
+        }
+      }
+
+      return allContacts.map((contact: any) => ({
+        id: contact.id,
+        name: contact.name || `${contact.firstName || ''} ${contact.lastName || ''}`.trim() || 'Unknown',
+        email: contact.email,
+        phone: contact.phone,
+        tags: contact.tags || [],
+        source: contact.source || 'Unknown',
+        status: this.mapContactStatus(contact),
+        dateAdded: contact.dateAdded || contact.createdAt || new Date().toISOString(),
+        dateUpdated: contact.dateUpdated || contact.updatedAt,
+        customFields: contact.customFields || {},
+      }));
+    } catch (error: any) {
+      console.error("Error fetching contacts:", error.message);
+      if (error.response?.data) {
+        console.error("API Error Response:", JSON.stringify(error.response.data, null, 2));
+      }
+      throw error;
+    }
+  }
+
+  private mapContactStatus(contact: any): 'active' | 'inactive' | 'unsubscribed' {
+    // Map GoHighLevel contact status to our schema
+    if (contact.unsubscribed || contact.emailOptedOut) {
+      return 'unsubscribed';
+    }
+    // Consider a contact inactive if they haven't been updated in 6 months
+    const sixMonthsAgo = new Date();
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+    const lastUpdate = new Date(contact.dateUpdated || contact.updatedAt || contact.dateAdded);
+    
+    if (lastUpdate < sixMonthsAgo) {
+      return 'inactive';
+    }
+    
+    return 'active';
+  }
+
+  async getContactStats(period: TimePeriod = 'month'): Promise<ContactStats> {
+    try {
+      const contacts = await this.getContacts(period);
+      const now = new Date();
+      
+      // Calculate date ranges
+      const today = new Date(now);
+      today.setHours(0, 0, 0, 0);
+      
+      const weekAgo = new Date(now);
+      weekAgo.setDate(weekAgo.getDate() - 7);
+      
+      const monthAgo = new Date(now);
+      monthAgo.setMonth(monthAgo.getMonth() - 1);
+
+      // Count new contacts
+      const newContactsToday = contacts.filter(c => 
+        new Date(c.dateAdded) >= today
+      ).length;
+      
+      const newContactsThisWeek = contacts.filter(c => 
+        new Date(c.dateAdded) >= weekAgo
+      ).length;
+      
+      const newContactsThisMonth = contacts.filter(c => 
+        new Date(c.dateAdded) >= monthAgo
+      ).length;
+
+      // Group by source
+      const sourceMap = new Map<string, number>();
+      contacts.forEach(c => {
+        const source = c.source || 'Unknown';
+        sourceMap.set(source, (sourceMap.get(source) || 0) + 1);
+      });
+      const contactsBySource = Array.from(sourceMap.entries()).map(([source, count]) => ({
+        source,
+        count,
+      }));
+
+      // Group by status
+      const statusMap = new Map<string, number>();
+      contacts.forEach(c => {
+        const status = c.status || 'active';
+        statusMap.set(status, (statusMap.get(status) || 0) + 1);
+      });
+      const contactsByStatus = Array.from(statusMap.entries()).map(([status, count]) => ({
+        status,
+        count,
+      }));
+
+      // Group by tag
+      const tagMap = new Map<string, number>();
+      contacts.forEach(c => {
+        if (c.tags && c.tags.length > 0) {
+          c.tags.forEach(tag => {
+            tagMap.set(tag, (tagMap.get(tag) || 0) + 1);
+          });
+        }
+      });
+      const contactsByTag = Array.from(tagMap.entries()).map(([tag, count]) => ({
+        tag,
+        count,
+      }));
+
+      // Generate growth trend data (daily counts for the period)
+      const { startDate, endDate } = this.getDateRange(period);
+      const contactGrowth = this.generateGrowthTrend(contacts, startDate, endDate);
+
+      return {
+        totalContacts: contacts.length,
+        newContactsToday,
+        newContactsThisWeek,
+        newContactsThisMonth,
+        contactsBySource,
+        contactsByStatus,
+        contactsByTag,
+        contactGrowth,
+      };
+    } catch (error: any) {
+      console.error("Error calculating contact stats:", error.message);
+      throw error;
+    }
+  }
+
+  private generateGrowthTrend(
+    items: Array<{ dateAdded: string }>,
+    startDate: Date,
+    endDate: Date
+  ): TrendDataPoint[] {
+    const dayInMs = 24 * 60 * 60 * 1000;
+    const days = Math.ceil((endDate.getTime() - startDate.getTime()) / dayInMs);
+    const trend: TrendDataPoint[] = [];
+
+    for (let i = 0; i <= days; i++) {
+      const date = new Date(startDate);
+      date.setDate(date.getDate() + i);
+      date.setHours(23, 59, 59, 999);
+
+      const count = items.filter(item => new Date(item.dateAdded) <= date).length;
+
+      trend.push({
+        date: date.toISOString().split('T')[0],
+        value: count,
+      });
+    }
+
+    return trend;
   }
 }
 
