@@ -136,15 +136,26 @@ export class GoHighLevelService {
       }
 
       // v2 API uses POST for search endpoint
-      // Note: The /opportunities/search endpoint may not support all filters
-      // Testing with just locationId first
       const searchBody: any = {
         locationId: this.locationId,
       };
 
       const response = await this.api.post(`/opportunities/search`, searchBody);
-
       const opportunities = response.data.opportunities || [];
+      const totalCount = response.data.total || response.data.meta?.total || opportunities.length;
+      
+      // Log the actual count for debugging
+      console.log(`✅ Fetched ${opportunities.length} opportunities from GoHighLevel`);
+      console.log(`📊 TOTAL opportunities in account: ${totalCount}`);
+      console.log(`📋 Full response structure:`, JSON.stringify(response.data, null, 2).substring(0, 500));
+      if (opportunities.length > 0) {
+        console.log(`First opportunity:`, {
+          id: opportunities[0].id,
+          name: opportunities[0].name,
+          monetaryValue: opportunities[0].monetaryValue,
+          status: opportunities[0].status,
+        });
+      }
 
       return opportunities.map((opp: any) => ({
         id: opp.id,
@@ -171,6 +182,11 @@ export class GoHighLevelService {
   async getDashboardMetrics(period: TimePeriod): Promise<DashboardMetrics> {
     try {
       const opportunities = await this.getOpportunities(undefined, period);
+      
+      // Log warning if we're not fetching all opportunities
+      if (opportunities.length < 10000) { // Reasonable threshold
+        console.warn(`⚠️  Dashboard is showing ${opportunities.length} opportunities, but there may be more in the account`);
+      }
 
       const totalOpportunities = opportunities.length;
       const activeLeads = opportunities.filter(
