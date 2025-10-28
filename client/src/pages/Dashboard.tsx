@@ -3,29 +3,16 @@ import { useQuery } from "@tanstack/react-query";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import { KPICard } from "@/components/KPICard";
 import { SalesFunnel } from "@/components/SalesFunnel";
-import { PipelineTable } from "@/components/PipelineTable";
 import { ErrorState } from "@/components/ErrorState";
-import { ContactsSection } from "@/components/ContactsSection";
-import { AppointmentsSection } from "@/components/AppointmentsSection";
-import { CampaignsSection } from "@/components/CampaignsSection";
-import { TasksSection } from "@/components/TasksSection";
 import {
   TrendingUp,
-  DollarSign,
-  Users,
+  TrendingDown,
   Target,
 } from "lucide-react";
 import type {
   DashboardMetrics,
   FunnelStageData,
-  Opportunity,
-  Pipeline,
   TimePeriod,
-  KPITrend,
-  ContactStats,
-  AppointmentStats,
-  CampaignStats,
-  TaskStats,
 } from "@shared/schema";
 
 export default function Dashboard() {
@@ -54,68 +41,6 @@ export default function Dashboard() {
     retry: 1,
   });
 
-  // Fetch opportunities
-  const {
-    data: opportunitiesData,
-    isLoading: opportunitiesLoading,
-    error: opportunitiesError,
-    refetch: refetchOpportunities,
-  } = useQuery<{ opportunities: Opportunity[]; pipeline: Pipeline }>({
-    queryKey: [`/api/dashboard/opportunities?period=${timePeriod}`],
-    retry: 1,
-  });
-
-  // Fetch KPI trends
-  const { data: kpiTrends, refetch: refetchTrends } = useQuery<{
-    opportunitiesTrend: KPITrend;
-    conversionTrend: KPITrend;
-    valueTrend: KPITrend;
-    leadsTrend: KPITrend;
-  }>({
-    queryKey: [`/api/dashboard/trends?period=${timePeriod}`],
-    retry: 1,
-  });
-
-  // Fetch contacts stats
-  const {
-    data: contactsStats,
-    isLoading: contactsLoading,
-    refetch: refetchContacts,
-  } = useQuery<ContactStats>({
-    queryKey: [`/api/dashboard/contacts?period=${timePeriod}`],
-    retry: 1,
-  });
-
-  // Fetch appointments stats
-  const {
-    data: appointmentsStats,
-    isLoading: appointmentsLoading,
-    refetch: refetchAppointments,
-  } = useQuery<AppointmentStats>({
-    queryKey: [`/api/dashboard/appointments?period=${timePeriod}`],
-    retry: 1,
-  });
-
-  // Fetch campaigns stats
-  const {
-    data: campaignsStats,
-    isLoading: campaignsLoading,
-    refetch: refetchCampaigns,
-  } = useQuery<CampaignStats>({
-    queryKey: [`/api/dashboard/campaigns?period=${timePeriod}`],
-    retry: 1,
-  });
-
-  // Fetch tasks stats
-  const {
-    data: tasksStats,
-    isLoading: tasksLoading,
-    refetch: refetchTasks,
-  } = useQuery<TaskStats>({
-    queryKey: [`/api/dashboard/tasks?period=${timePeriod}`],
-    retry: 1,
-  });
-
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const handleRefresh = async () => {
@@ -124,12 +49,6 @@ export default function Dashboard() {
       await Promise.all([
         refetchMetrics(),
         refetchFunnel(),
-        refetchOpportunities(),
-        refetchTrends(),
-        refetchContacts(),
-        refetchAppointments(),
-        refetchCampaigns(),
-        refetchTasks(),
       ]);
       setLastUpdated(new Date());
     } catch (error) {
@@ -222,38 +141,33 @@ export default function Dashboard() {
 
       <main className="max-w-[1600px] mx-auto px-8 py-6 space-y-8">
         {/* KPI Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <KPICard
-            title="Total Opportunities"
-            value={metrics?.totalOpportunities || 0}
-            trend={kpiTrends?.opportunitiesTrend || null}
+            title="Deals in Pipeline"
+            value={metrics?.activeLeads || 0}
+            trend={null}
             icon={<Target className="w-5 h-5" />}
             format="number"
             loading={metricsLoading}
+            data-testid="kpi-pipeline"
           />
           <KPICard
-            title="Conversion Rate"
-            value={metrics?.conversionRate || 0}
-            trend={kpiTrends?.conversionTrend || null}
+            title="Deals Won"
+            value={metrics?.wonDeals || 0}
+            trend={null}
             icon={<TrendingUp className="w-5 h-5" />}
-            format="percentage"
-            loading={metricsLoading}
-          />
-          <KPICard
-            title="Pipeline Value"
-            value={metrics?.pipelineValue || 0}
-            trend={kpiTrends?.valueTrend || null}
-            icon={<DollarSign className="w-5 h-5" />}
-            format="currency"
-            loading={metricsLoading}
-          />
-          <KPICard
-            title="Active Leads"
-            value={metrics?.activeLeads || 0}
-            trend={kpiTrends?.leadsTrend || null}
-            icon={<Users className="w-5 h-5" />}
             format="number"
             loading={metricsLoading}
+            data-testid="kpi-won"
+          />
+          <KPICard
+            title="Deals Lost"
+            value={metrics?.lostDeals || 0}
+            trend={null}
+            icon={<TrendingDown className="w-5 h-5" />}
+            format="number"
+            loading={metricsLoading}
+            data-testid="kpi-lost"
           />
         </div>
 
@@ -262,25 +176,6 @@ export default function Dashboard() {
           stages={funnelData || []}
           loading={funnelLoading}
         />
-
-        {/* Pipeline Table */}
-        <PipelineTable
-          opportunities={opportunitiesData?.opportunities || []}
-          stages={opportunitiesData?.pipeline?.stages || []}
-          loading={opportunitiesLoading}
-        />
-
-        {/* Contacts Section */}
-        <ContactsSection stats={contactsStats} loading={contactsLoading} />
-
-        {/* Appointments Section */}
-        <AppointmentsSection stats={appointmentsStats} loading={appointmentsLoading} />
-
-        {/* Campaigns Section */}
-        <CampaignsSection stats={campaignsStats} loading={campaignsLoading} />
-
-        {/* Tasks Section */}
-        <TasksSection stats={tasksStats} loading={tasksLoading} />
       </main>
     </div>
   );
