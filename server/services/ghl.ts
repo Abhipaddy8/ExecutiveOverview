@@ -552,6 +552,311 @@ export class GoHighLevelService {
 
     return trend;
   }
+
+  // ==================== APPOINTMENTS METHODS ====================
+  
+  async getAppointments(period?: TimePeriod): Promise<Appointment[]> {
+    try {
+      this.ensureInitialized();
+      
+      if (!this.api || !this.locationId) {
+        throw new Error("GoHighLevel service not properly initialized");
+      }
+
+      // v2 API endpoint for appointments/calendars with pagination
+      const allAppointments: any[] = [];
+      let currentPage = 1;
+      const limit = 100;
+      let hasMore = true;
+
+      while (hasMore) {
+        const response = await this.api.get(`/appointments/`, {
+          params: {
+            locationId: this.locationId,
+            limit,
+            skip: (currentPage - 1) * limit,
+          },
+        });
+
+        const appointments = response.data.appointments || response.data.events || [];
+        allAppointments.push(...appointments);
+
+        const total = response.data.meta?.total || response.data.total || appointments.length;
+        hasMore = allAppointments.length < total && appointments.length === limit;
+        currentPage++;
+
+        if (currentPage > 100) {
+          console.warn("Reached maximum page limit (100) for appointments fetch");
+          break;
+        }
+      }
+
+      return allAppointments.map((apt: any) => ({
+        id: apt.id,
+        title: apt.title || apt.name || 'Appointment',
+        contactId: apt.contactId || apt.contact?.id,
+        contactName: apt.contactName || apt.contact?.name,
+        startTime: apt.startTime || apt.start,
+        endTime: apt.endTime || apt.end,
+        status: this.mapAppointmentStatus(apt),
+        assignedTo: apt.assignedTo || apt.assignedUserId,
+        notes: apt.notes,
+      }));
+    } catch (error: any) {
+      console.error("Error fetching appointments:", error.message);
+      if (error.response?.data) {
+        console.error("API Error Response:", JSON.stringify(error.response.data, null, 2));
+      }
+      throw error;
+    }
+  }
+
+  private mapAppointmentStatus(appointment: any): string {
+    const status = (appointment.status || appointment.appointmentStatus || '').toLowerCase();
+    if (status.includes('cancel')) return 'cancelled';
+    if (status.includes('no-show') || status.includes('noshow')) return 'no-show';
+    if (status.includes('complete') || status.includes('confirmed')) return 'completed';
+    return 'scheduled';
+  }
+
+  async getAppointmentStats(period: TimePeriod = 'month'): Promise<AppointmentStats> {
+    try {
+      const appointments = await this.getAppointments(period);
+      const now = new Date();
+
+      const upcomingAppointments = appointments.filter(a => 
+        a.startTime && new Date(a.startTime) > now && a.status === 'scheduled'
+      ).length;
+
+      const completedAppointments = appointments.filter(a => 
+        a.status === 'completed'
+      ).length;
+
+      const cancelledAppointments = appointments.filter(a => 
+        a.status === 'cancelled'
+      ).length;
+
+      const noShows = appointments.filter(a => 
+        a.status === 'no-show'
+      ).length;
+
+      const conversionRate = appointments.length > 0 
+        ? (completedAppointments / appointments.length) * 100 
+        : 0;
+
+      // Group appointments by day (skip if startTime is missing)
+      const dayMap = new Map<string, number>();
+      appointments.forEach(a => {
+        if (a.startTime) {
+          try {
+            const date = new Date(a.startTime).toISOString().split('T')[0];
+            dayMap.set(date, (dayMap.get(date) || 0) + 1);
+          } catch (error) {
+            console.warn("Invalid startTime for appointment:", a.id);
+          }
+        }
+      });
+      const appointmentsByDay = Array.from(dayMap.entries())
+        .map(([date, count]) => ({ date, count }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      return {
+        totalAppointments: appointments.length,
+        upcomingAppointments,
+        completedAppointments,
+        cancelledAppointments,
+        noShows,
+        conversionRate,
+        appointmentsByDay,
+      };
+    } catch (error: any) {
+      console.error("Error calculating appointment stats:", error.message);
+      throw error;
+    }
+  }
+
+  // ==================== CAMPAIGNS METHODS ====================
+  
+  async getCampaigns(period?: TimePeriod): Promise<Campaign[]> {
+    try {
+      this.ensureInitialized();
+      
+      if (!this.api || !this.locationId) {
+        throw new Error("GoHighLevel service not properly initialized");
+      }
+
+      // v2 API endpoint for campaigns with pagination
+      const allCampaigns: any[] = [];
+      let currentPage = 1;
+      const limit = 100;
+      let hasMore = true;
+
+      while (hasMore) {
+        const response = await this.api.get(`/campaigns/`, {
+          params: {
+            locationId: this.locationId,
+            limit,
+            skip: (currentPage - 1) * limit,
+          },
+        });
+
+        const campaigns = response.data.campaigns || response.data.items || [];
+        allCampaigns.push(...campaigns);
+
+        const total = response.data.meta?.total || response.data.total || campaigns.length;
+        hasMore = allCampaigns.length < total && campaigns.length === limit;
+        currentPage++;
+
+        if (currentPage > 100) {
+          console.warn("Reached maximum page limit (100) for campaigns fetch");
+          break;
+        }
+      }
+
+      return allCampaigns.map((campaign: any) => ({
+        id: campaign.id,
+        name: campaign.name,
+        status: this.mapCampaignStatus(campaign),
+        leadsGenerated: campaign.stats?.leads || campaign.leadsGenerated || 0,
+        conversionRate: campaign.stats?.conversionRate || campaign.conversionRate || 0,
+        createdAt: campaign.createdAt || new Date().toISOString(),
+        updatedAt: campaign.updatedAt,
+      }));
+    } catch (error: any) {
+      console.error("Error fetching campaigns:", error.message);
+      if (error.response?.data) {
+        console.error("API Error Response:", JSON.stringify(error.response.data, null, 2));
+      }
+      throw error;
+    }
+  }
+
+  private mapCampaignStatus(campaign: any): string {
+    const status = (campaign.status || '').toLowerCase();
+    if (status.includes('active') || status === 'published') return 'active';
+    if (status.includes('complete') || status === 'finished') return 'completed';
+    return 'inactive';
+  }
+
+  async getCampaignStats(period: TimePeriod = 'month'): Promise<CampaignStats> {
+    try {
+      const campaigns = await this.getCampaigns(period);
+
+      const activeCampaigns = campaigns.filter(c => c.status === 'active').length;
+      const totalLeadsGenerated = campaigns.reduce((sum, c) => sum + (c.leadsGenerated || 0), 0);
+      const avgConversionRate = campaigns.length > 0
+        ? campaigns.reduce((sum, c) => sum + (c.conversionRate || 0), 0) / campaigns.length
+        : 0;
+
+      return {
+        totalCampaigns: campaigns.length,
+        activeCampaigns,
+        totalLeadsGenerated,
+        avgConversionRate,
+        campaigns,
+      };
+    } catch (error: any) {
+      console.error("Error calculating campaign stats:", error.message);
+      throw error;
+    }
+  }
+
+  // ==================== TASKS METHODS ====================
+  
+  async getTasks(period?: TimePeriod): Promise<Task[]> {
+    try {
+      this.ensureInitialized();
+      
+      if (!this.api || !this.locationId) {
+        throw new Error("GoHighLevel service not properly initialized");
+      }
+
+      // v2 API endpoint for tasks with pagination
+      const allTasks: any[] = [];
+      let currentPage = 1;
+      const limit = 100;
+      let hasMore = true;
+
+      while (hasMore) {
+        const response = await this.api.get(`/tasks/`, {
+          params: {
+            locationId: this.locationId,
+            limit,
+            skip: (currentPage - 1) * limit,
+          },
+        });
+
+        const tasks = response.data.tasks || response.data.items || [];
+        allTasks.push(...tasks);
+
+        const total = response.data.meta?.total || response.data.total || tasks.length;
+        hasMore = allTasks.length < total && tasks.length === limit;
+        currentPage++;
+
+        if (currentPage > 100) {
+          console.warn("Reached maximum page limit (100) for tasks fetch");
+          break;
+        }
+      }
+
+      return allTasks.map((task: any) => ({
+        id: task.id,
+        title: task.title || task.name,
+        description: task.description || task.body,
+        status: this.mapTaskStatus(task),
+        assignedTo: task.assignedTo || task.assignedUserId,
+        dueDate: task.dueDate || task.due,
+        createdAt: task.createdAt || new Date().toISOString(),
+        completedAt: task.completedAt || task.completedDate,
+      }));
+    } catch (error: any) {
+      console.error("Error fetching tasks:", error.message);
+      if (error.response?.data) {
+        console.error("API Error Response:", JSON.stringify(error.response.data, null, 2));
+      }
+      throw error;
+    }
+  }
+
+  private mapTaskStatus(task: any): string {
+    const status = (task.status || task.completed ? 'completed' : 'pending').toLowerCase();
+    if (status.includes('complete') || task.completed === true) return 'completed';
+    return 'pending';
+  }
+
+  async getTaskStats(period: TimePeriod = 'month'): Promise<TaskStats> {
+    try {
+      const tasks = await this.getTasks(period);
+      const now = new Date();
+
+      const completedTasks = tasks.filter(t => t.status === 'completed').length;
+      const pendingTasks = tasks.filter(t => t.status === 'pending').length;
+      const overdueTasks = tasks.filter(t => 
+        t.status === 'pending' && t.dueDate && new Date(t.dueDate) < now
+      ).length;
+
+      const completionRate = tasks.length > 0 
+        ? (completedTasks / tasks.length) * 100 
+        : 0;
+
+      // Get recent tasks (last 10)
+      const recentTasks = tasks
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 10);
+
+      return {
+        totalTasks: tasks.length,
+        completedTasks,
+        pendingTasks,
+        overdueTasks,
+        completionRate,
+        recentTasks,
+      };
+    } catch (error: any) {
+      console.error("Error calculating task stats:", error.message);
+      throw error;
+    }
+  }
 }
 
 export const ghlService = new GoHighLevelService();
