@@ -419,6 +419,11 @@ export class GoHighLevelService {
         customFields: contact.customFields || {},
       }));
     } catch (error: any) {
+      // If endpoint doesn't exist (404) or has parameter issues (422), return empty array
+      if (error.response?.status === 404 || error.response?.status === 422) {
+        console.warn("Contacts endpoint not available in this GoHighLevel account");
+        return [];
+      }
       console.error("Error fetching contacts:", error.message);
       if (error.response?.data) {
         console.error("API Error Response:", JSON.stringify(error.response.data, null, 2));
@@ -603,6 +608,11 @@ export class GoHighLevelService {
         notes: apt.notes,
       }));
     } catch (error: any) {
+      // If endpoint doesn't exist (404) or has parameter issues (422), return empty array
+      if (error.response?.status === 404 || error.response?.status === 422) {
+        console.warn("Appointments endpoint not available in this GoHighLevel account");
+        return [];
+      }
       console.error("Error fetching appointments:", error.message);
       if (error.response?.data) {
         console.error("API Error Response:", JSON.stringify(error.response.data, null, 2));
@@ -723,6 +733,11 @@ export class GoHighLevelService {
         updatedAt: campaign.updatedAt,
       }));
     } catch (error: any) {
+      // If endpoint doesn't exist (404) or has parameter issues (422), return empty array
+      if (error.response?.status === 404 || error.response?.status === 422) {
+        console.warn("Campaigns endpoint not available in this GoHighLevel account");
+        return [];
+      }
       console.error("Error fetching campaigns:", error.message);
       if (error.response?.data) {
         console.error("API Error Response:", JSON.stringify(error.response.data, null, 2));
@@ -810,6 +825,11 @@ export class GoHighLevelService {
         completedAt: task.completedAt || task.completedDate,
       }));
     } catch (error: any) {
+      // If endpoint doesn't exist (404) or has parameter issues (422), return empty array
+      if (error.response?.status === 404 || error.response?.status === 422) {
+        console.warn("Tasks endpoint not available in this GoHighLevel account");
+        return [];
+      }
       console.error("Error fetching tasks:", error.message);
       if (error.response?.data) {
         console.error("API Error Response:", JSON.stringify(error.response.data, null, 2));

@@ -5,6 +5,10 @@ import { KPICard } from "@/components/KPICard";
 import { SalesFunnel } from "@/components/SalesFunnel";
 import { PipelineTable } from "@/components/PipelineTable";
 import { ErrorState } from "@/components/ErrorState";
+import { ContactsSection } from "@/components/ContactsSection";
+import { AppointmentsSection } from "@/components/AppointmentsSection";
+import { CampaignsSection } from "@/components/CampaignsSection";
+import { TasksSection } from "@/components/TasksSection";
 import {
   TrendingUp,
   DollarSign,
@@ -18,6 +22,10 @@ import type {
   Pipeline,
   TimePeriod,
   KPITrend,
+  ContactStats,
+  AppointmentStats,
+  CampaignStats,
+  TaskStats,
 } from "@shared/schema";
 
 export default function Dashboard() {
@@ -68,6 +76,46 @@ export default function Dashboard() {
     retry: 1,
   });
 
+  // Fetch contacts stats
+  const {
+    data: contactsStats,
+    isLoading: contactsLoading,
+    refetch: refetchContacts,
+  } = useQuery<ContactStats>({
+    queryKey: [`/api/dashboard/contacts?period=${timePeriod}`],
+    retry: 1,
+  });
+
+  // Fetch appointments stats
+  const {
+    data: appointmentsStats,
+    isLoading: appointmentsLoading,
+    refetch: refetchAppointments,
+  } = useQuery<AppointmentStats>({
+    queryKey: [`/api/dashboard/appointments?period=${timePeriod}`],
+    retry: 1,
+  });
+
+  // Fetch campaigns stats
+  const {
+    data: campaignsStats,
+    isLoading: campaignsLoading,
+    refetch: refetchCampaigns,
+  } = useQuery<CampaignStats>({
+    queryKey: [`/api/dashboard/campaigns?period=${timePeriod}`],
+    retry: 1,
+  });
+
+  // Fetch tasks stats
+  const {
+    data: tasksStats,
+    isLoading: tasksLoading,
+    refetch: refetchTasks,
+  } = useQuery<TaskStats>({
+    queryKey: [`/api/dashboard/tasks?period=${timePeriod}`],
+    retry: 1,
+  });
+
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const handleRefresh = async () => {
@@ -78,6 +126,10 @@ export default function Dashboard() {
         refetchFunnel(),
         refetchOpportunities(),
         refetchTrends(),
+        refetchContacts(),
+        refetchAppointments(),
+        refetchCampaigns(),
+        refetchTasks(),
       ]);
       setLastUpdated(new Date());
     } catch (error) {
@@ -217,6 +269,18 @@ export default function Dashboard() {
           stages={opportunitiesData?.pipeline?.stages || []}
           loading={opportunitiesLoading}
         />
+
+        {/* Contacts Section */}
+        <ContactsSection stats={contactsStats} loading={contactsLoading} />
+
+        {/* Appointments Section */}
+        <AppointmentsSection stats={appointmentsStats} loading={appointmentsLoading} />
+
+        {/* Campaigns Section */}
+        <CampaignsSection stats={campaignsStats} loading={campaignsLoading} />
+
+        {/* Tasks Section */}
+        <TasksSection stats={tasksStats} loading={tasksLoading} />
       </main>
     </div>
   );
