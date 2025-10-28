@@ -21,6 +21,14 @@ import type {
 export class GoHighLevelService {
   private api: AxiosInstance | null = null;
   private locationId: string | null = null;
+  
+  // Cache for opportunities to avoid re-fetching on every request
+  private opportunitiesCache: any[] | null = null;
+  private cacheTimestamp: number | null = null;
+  private readonly CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+  
+  // Promise to share in-flight fetch requests
+  private fetchPromise: Promise<any[]> | null = null;
   private initialized = false;
   private initError: string | null = null;
 
@@ -135,103 +143,171 @@ export class GoHighLevelService {
         throw new Error("GoHighLevel service not properly initialized");
       }
 
-      // v2 API uses POST for search endpoint with cursor-based pagination
-      const allOpportunities: any[] = [];
-      let hasMore = true;
-      let startAfter: string | undefined;
-      let startAfterId: string | undefined;
-      let pageCount = 0;
-      const maxPages = 150; // Safety limit (150 pages * 100 = 15,000 max)
-
-      console.log(`🔄 Starting to fetch ALL opportunities with cursor-based pagination...`);
-
-      while (hasMore && pageCount < maxPages) {
-        const searchBody: any = {
-          locationId: this.locationId,
-          limit: 100, // Maximum per request
-        };
-
-        // Add pagination cursors if available
-        if (startAfter && startAfterId) {
-          searchBody.startAfter = startAfter;
-          searchBody.startAfterId = startAfterId;
-        }
-
-        const response = await this.api.post(`/opportunities/search`, searchBody);
-        const opportunities = response.data.opportunities || [];
-        const meta = response.data.meta || {};
-        const totalFromAPI = response.data.total || meta.total || 0;
+      // Check cache first
+      const now = Date.now();
+      if (this.opportunitiesCache !== null && this.cacheTimestamp !== null && 
+          (now - this.cacheTimestamp < this.CACHE_TTL_MS)) {
+        console.log(`✨ Using cached opportunities (${this.opportunitiesCache.length} items, age: ${Math.round((now - this.cacheTimestamp) / 1000)}s)`);
         
-        allOpportunities.push(...opportunities);
-        pageCount++;
-
-        console.log(`📄 Page ${pageCount}: Fetched ${opportunities.length} opportunities (Total so far: ${allOpportunities.length}/${totalFromAPI})`);
-        console.log(`📋 Response meta object:`, JSON.stringify(meta));
-        console.log(`📊 Response structure keys:`, Object.keys(response.data));
-
-        // Check if there are more pages using cursor from metadata
-        if (meta.startAfter && meta.startAfterId && opportunities.length === 100) {
-          startAfter = meta.startAfter;
-          startAfterId = meta.startAfterId;
-          hasMore = true;
-          console.log(`➡️  Next page cursors: startAfter=${startAfter}, startAfterId=${startAfterId}`);
-        } else {
-          hasMore = false;
-          if (!meta.startAfter || !meta.startAfterId) {
-            console.log(`⛔ No pagination cursors in meta. Meta content:`, meta);
-          }
-        }
-
-        // Also stop if we received fewer than the limit (last page)
-        if (opportunities.length < 100) {
-          hasMore = false;
-        }
+        // Return mapped cached data
+        return this.opportunitiesCache.map((opp: any) => ({
+          id: opp.id,
+          name: opp.name || "Untitled Opportunity",
+          pipelineId: opp.pipelineId,
+          pipelineStageId: opp.pipelineStageId,
+          status: opp.status || "open",
+          monetaryValue: opp.monetaryValue ? parseFloat(opp.monetaryValue) : 0,
+          assignedTo: opp.assignedTo,
+          contactId: opp.contactId,
+          contactName: opp.contactName,
+          createdAt: opp.createdAt || new Date().toISOString(),
+          lastStatusChangeAt: opp.lastStatusChangeAt,
+        }));
       }
 
-      console.log(`✅ Pagination complete! Fetched ${allOpportunities.length} TOTAL opportunities from GoHighLevel in ${pageCount} pages`);
-      if (pageCount >= maxPages) {
-        console.warn(`⚠️  Reached maximum page limit (${maxPages}). There may be more opportunities.`);
+      // Check if a fetch is already in progress
+      if (this.fetchPromise) {
+        console.log(`⏳ Waiting for in-flight fetch to complete...`);
+        const rawData = await this.fetchPromise;
+        return rawData.map((opp: any) => ({
+          id: opp.id,
+          name: opp.name || "Untitled Opportunity",
+          pipelineId: opp.pipelineId,
+          pipelineStageId: opp.pipelineStageId,
+          status: opp.status || "open",
+          monetaryValue: opp.monetaryValue ? parseFloat(opp.monetaryValue) : 0,
+          assignedTo: opp.assignedTo,
+          contactId: opp.contactId,
+          contactName: opp.contactName,
+          createdAt: opp.createdAt || new Date().toISOString(),
+          lastStatusChangeAt: opp.lastStatusChangeAt,
+        }));
       }
 
-      if (allOpportunities.length > 0) {
-        console.log(`Sample opportunity:`, {
-          id: allOpportunities[0].id,
-          name: allOpportunities[0].name,
-          monetaryValue: allOpportunities[0].monetaryValue,
-          status: allOpportunities[0].status,
-        });
+      // Start a new fetch and store the promise
+      this.fetchPromise = this.fetchAllOpportunitiesWithRetry();
+      
+      try {
+        const rawData = await this.fetchPromise;
+        return rawData.map((opp: any) => ({
+          id: opp.id,
+          name: opp.name || "Untitled Opportunity",
+          pipelineId: opp.pipelineId,
+          pipelineStageId: opp.pipelineStageId,
+          status: opp.status || "open",
+          monetaryValue: opp.monetaryValue ? parseFloat(opp.monetaryValue) : 0,
+          assignedTo: opp.assignedTo,
+          contactId: opp.contactId,
+          contactName: opp.contactName,
+          createdAt: opp.createdAt || new Date().toISOString(),
+          lastStatusChangeAt: opp.lastStatusChangeAt,
+        }));
+      } finally {
+        this.fetchPromise = null;
       }
-
-      return allOpportunities.map((opp: any) => ({
-        id: opp.id,
-        name: opp.name || "Untitled Opportunity",
-        pipelineId: opp.pipelineId,
-        pipelineStageId: opp.pipelineStageId,
-        status: opp.status || "open",
-        monetaryValue: opp.monetaryValue ? parseFloat(opp.monetaryValue) : 0,
-        assignedTo: opp.assignedTo,
-        contactId: opp.contactId,
-        contactName: opp.contact?.name || opp.contactName,
-        createdAt: opp.createdAt || new Date().toISOString(),
-        lastStatusChangeAt: opp.lastStatusChangeAt,
-      }));
     } catch (error: any) {
       console.error("Error fetching opportunities:", error.message);
       if (error.response?.data) {
         console.error("API Error Response:", JSON.stringify(error.response.data, null, 2));
       }
+      this.fetchPromise = null;
       throw error;
     }
+  }
+
+  private async fetchAllOpportunitiesWithRetry(): Promise<any[]> {
+    const allOpportunities: any[] = [];
+    let page = 1;
+    const limit = 100;
+    const maxPages = 100;
+    let totalFromAPI = 0;
+
+    console.log(`🔄 Fetching fresh opportunities (cache ${this.opportunitiesCache ? 'expired' : 'empty'})...`);
+
+    while (page <= maxPages) {
+      let retries = 0;
+      const maxRetries = 3;
+
+      while (retries <= maxRetries) {
+        try {
+          const searchBody: any = {
+            locationId: this.locationId,
+            limit,
+            page,
+          };
+
+          const response = await this.api!.post(`/opportunities/search`, searchBody);
+          const opportunities = response.data.opportunities || [];
+          totalFromAPI = response.data.total || 0;
+          
+          allOpportunities.push(...opportunities);
+
+          if (page === 1 || page % 20 === 0 || opportunities.length < limit) {
+            console.log(`📄 Page ${page}: Fetched ${opportunities.length} opportunities (Total so far: ${allOpportunities.length}/${totalFromAPI})`);
+          }
+
+          // Stop if we got fewer than the limit (last page)
+          if (opportunities.length < limit) {
+            console.log(`📊 Last page reached (got ${opportunities.length} < ${limit})`);
+            page = maxPages + 1; // Break outer loop
+            break;
+          }
+
+          // Stop if we've fetched all available opportunities
+          if (allOpportunities.length >= totalFromAPI) {
+            console.log(`📊 All opportunities fetched (${allOpportunities.length}/${totalFromAPI})`);
+            page = maxPages + 1; // Break outer loop
+            break;
+          }
+
+          page++;
+          break; // Success, exit retry loop
+
+        } catch (error: any) {
+          // Handle rate limit (429) with exponential backoff
+          if (error.response?.status === 429) {
+            retries++;
+            if (retries <= maxRetries) {
+              const backoffMs = Math.min(1000 * Math.pow(2, retries), 10000);
+              console.warn(`⚠️  Rate limit hit on page ${page}, retry ${retries}/${maxRetries} after ${backoffMs}ms`);
+              await new Promise((resolve) => setTimeout(resolve, backoffMs));
+            } else {
+              console.error(`❌ Max retries reached for page ${page}, giving up`);
+              throw error;
+            }
+          } else if (error.response?.status === 400 && error.response?.data?.message?.includes('Paginated query has reached beyond allowed document limit')) {
+            console.warn(`⚠️  GoHighLevel API pagination limit reached at page ${page}. Fetched ${allOpportunities.length} opportunities.`);
+            console.warn(`💡 Note: API limits paginated queries to 10,000 documents. To fetch more, a "Scroll query" implementation would be needed.`);
+            page = maxPages + 1; // Break outer loop
+            break;
+          } else {
+            throw error;
+          }
+        }
+      }
+
+      // Add delay between successful pages to respect rate limits
+      if (page <= maxPages) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+    }
+
+    console.log(`✅ Pagination complete! Fetched ${allOpportunities.length} out of ${totalFromAPI} TOTAL opportunities in ${page - 1} pages`);
+    if (allOpportunities.length < totalFromAPI) {
+      console.warn(`⚠️  Note: ${totalFromAPI - allOpportunities.length} opportunities not fetched due to API pagination limit (10,000 max)`);
+    }
+
+    // Store raw data in cache
+    this.opportunitiesCache = allOpportunities;
+    this.cacheTimestamp = Date.now();
+    console.log(`💾 Cached ${allOpportunities.length} opportunities for ${this.CACHE_TTL_MS / 1000 / 60} minutes`);
+
+    return allOpportunities;
   }
 
   async getDashboardMetrics(period: TimePeriod): Promise<DashboardMetrics> {
     try {
       const opportunities = await this.getOpportunities(undefined, period);
-      
-      // Log warning if we're not fetching all opportunities
-      if (opportunities.length < 10000) { // Reasonable threshold
-        console.warn(`⚠️  Dashboard is showing ${opportunities.length} opportunities, but there may be more in the account`);
-      }
 
       const totalOpportunities = opportunities.length;
       const activeLeads = opportunities.filter(
