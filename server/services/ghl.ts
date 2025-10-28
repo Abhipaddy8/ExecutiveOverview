@@ -588,7 +588,40 @@ export class GoHighLevelService {
 
   async getContactStats(period: TimePeriod = 'month'): Promise<ContactStats> {
     try {
-      const contacts = await this.getContacts(period);
+      // Try to get contacts from GHL API first
+      let contacts = await this.getContacts(period);
+      
+      // If contacts endpoint is not available, derive from opportunities
+      if (contacts.length === 0) {
+        console.log('📊 Deriving contact metrics from opportunities data...');
+        const opportunities = await this.getOpportunities(undefined, period);
+        
+        // Extract unique contacts from opportunities
+        const contactMap = new Map<string, { id: string; name: string; dateAdded: string }>();
+        opportunities.forEach(opp => {
+          if (opp.contactId && !contactMap.has(opp.contactId)) {
+            contactMap.set(opp.contactId, {
+              id: opp.contactId,
+              name: opp.contactName || 'Unknown Contact',
+              dateAdded: opp.createdAt, // Use opportunity creation as proxy for contact date
+            });
+          }
+        });
+        
+        contacts = Array.from(contactMap.values()).map(c => ({
+          ...c,
+          email: null,
+          phone: null,
+          tags: [],
+          source: 'Opportunities',
+          status: 'active' as const,
+          dateUpdated: c.dateAdded,
+          customFields: {},
+        }));
+        
+        console.log(`✅ Derived ${contacts.length} unique contacts from ${opportunities.length} opportunities`);
+      }
+      
       const now = new Date();
       
       // Calculate date ranges
