@@ -135,29 +135,74 @@ export class GoHighLevelService {
         throw new Error("GoHighLevel service not properly initialized");
       }
 
-      // v2 API uses POST for search endpoint
-      const searchBody: any = {
-        locationId: this.locationId,
-      };
+      // v2 API uses POST for search endpoint with cursor-based pagination
+      const allOpportunities: any[] = [];
+      let hasMore = true;
+      let startAfter: string | undefined;
+      let startAfterId: string | undefined;
+      let pageCount = 0;
+      const maxPages = 150; // Safety limit (150 pages * 100 = 15,000 max)
 
-      const response = await this.api.post(`/opportunities/search`, searchBody);
-      const opportunities = response.data.opportunities || [];
-      const totalCount = response.data.total || response.data.meta?.total || opportunities.length;
-      
-      // Log the actual count for debugging
-      console.log(`✅ Fetched ${opportunities.length} opportunities from GoHighLevel`);
-      console.log(`📊 TOTAL opportunities in account: ${totalCount}`);
-      console.log(`📋 Full response structure:`, JSON.stringify(response.data, null, 2).substring(0, 500));
-      if (opportunities.length > 0) {
-        console.log(`First opportunity:`, {
-          id: opportunities[0].id,
-          name: opportunities[0].name,
-          monetaryValue: opportunities[0].monetaryValue,
-          status: opportunities[0].status,
+      console.log(`🔄 Starting to fetch ALL opportunities with cursor-based pagination...`);
+
+      while (hasMore && pageCount < maxPages) {
+        const searchBody: any = {
+          locationId: this.locationId,
+          limit: 100, // Maximum per request
+        };
+
+        // Add pagination cursors if available
+        if (startAfter && startAfterId) {
+          searchBody.startAfter = startAfter;
+          searchBody.startAfterId = startAfterId;
+        }
+
+        const response = await this.api.post(`/opportunities/search`, searchBody);
+        const opportunities = response.data.opportunities || [];
+        const meta = response.data.meta || {};
+        const totalFromAPI = response.data.total || meta.total || 0;
+        
+        allOpportunities.push(...opportunities);
+        pageCount++;
+
+        console.log(`📄 Page ${pageCount}: Fetched ${opportunities.length} opportunities (Total so far: ${allOpportunities.length}/${totalFromAPI})`);
+        console.log(`📋 Response meta object:`, JSON.stringify(meta));
+        console.log(`📊 Response structure keys:`, Object.keys(response.data));
+
+        // Check if there are more pages using cursor from metadata
+        if (meta.startAfter && meta.startAfterId && opportunities.length === 100) {
+          startAfter = meta.startAfter;
+          startAfterId = meta.startAfterId;
+          hasMore = true;
+          console.log(`➡️  Next page cursors: startAfter=${startAfter}, startAfterId=${startAfterId}`);
+        } else {
+          hasMore = false;
+          if (!meta.startAfter || !meta.startAfterId) {
+            console.log(`⛔ No pagination cursors in meta. Meta content:`, meta);
+          }
+        }
+
+        // Also stop if we received fewer than the limit (last page)
+        if (opportunities.length < 100) {
+          hasMore = false;
+        }
+      }
+
+      console.log(`✅ Pagination complete! Fetched ${allOpportunities.length} TOTAL opportunities from GoHighLevel in ${pageCount} pages`);
+      if (pageCount >= maxPages) {
+        console.warn(`⚠️  Reached maximum page limit (${maxPages}). There may be more opportunities.`);
+      }
+
+      if (allOpportunities.length > 0) {
+        console.log(`Sample opportunity:`, {
+          id: allOpportunities[0].id,
+          name: allOpportunities[0].name,
+          monetaryValue: allOpportunities[0].monetaryValue,
+          status: allOpportunities[0].status,
         });
       }
 
-      return opportunities.map((opp: any) => ({
+      return allOpportunities.map((opp: any) => ({
         id: opp.id,
         name: opp.name || "Untitled Opportunity",
         pipelineId: opp.pipelineId,
