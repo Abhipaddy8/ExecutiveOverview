@@ -29,7 +29,8 @@ export class GoHighLevelService {
     }
 
     const pitKey = process.env.GHL_API_KEY; // This is actually the PIT key
-    const locationId = process.env.GHL_LOCATION_ID;
+    // Fallback to hardcoded value if environment variable is not set
+    const locationId = process.env.GHL_LOCATION_ID || "kqwiKif2m2fvapw6tkq0";
 
     if (!pitKey || !locationId) {
       this.initError = "GHL_API_KEY (PIT key) and GHL_LOCATION_ID environment variables must be set";
@@ -58,7 +59,7 @@ export class GoHighLevelService {
   }
 
   isConfigured(): boolean {
-    return !!(process.env.GHL_API_KEY && process.env.GHL_LOCATION_ID);
+    return !!(process.env.GHL_API_KEY);
   }
 
   private getDateRange(period: TimePeriod): { startDate: Date; endDate: Date } {
@@ -127,19 +128,11 @@ export class GoHighLevelService {
       }
 
       // v2 API uses POST for search endpoint
+      // Note: The /opportunities/search endpoint may not support all filters
+      // Testing with just locationId first
       const searchBody: any = {
-        location_id: this.locationId,
+        locationId: this.locationId,
       };
-
-      if (pipelineId) {
-        searchBody.pipelineId = pipelineId;
-      }
-
-      // Add date range filter if period is specified
-      if (period) {
-        const { startDate } = this.getDateRange(period);
-        searchBody.startDate = startDate.toISOString();
-      }
 
       const response = await this.api.post(`/opportunities/search`, searchBody);
 
@@ -160,6 +153,9 @@ export class GoHighLevelService {
       }));
     } catch (error: any) {
       console.error("Error fetching opportunities:", error.message);
+      if (error.response?.data) {
+        console.error("API Error Response:", JSON.stringify(error.response.data, null, 2));
+      }
       throw error;
     }
   }
